@@ -1,19 +1,20 @@
-FROM alpine:3.18
+FROM alpine:3.19
 
 LABEL maintainer="support@privatebin.org"
 
 RUN \
 # Install dependencies
-    apk add --no-cache composer php81 php81-json php81-gd php81-opcache \
-        php81-pdo_sqlite php81-mbstring php81-dom php81-xml php81-xmlwriter \
-        php81-tokenizer php81-fileinfo nodejs npm mailcap \
+    apk add --no-cache composer php82 php82-ctype php82-dom php82-fileinfo \
+        php82-gd php82-json php82-mbstring php82-opcache php82-pdo_sqlite \
+        php82-tokenizer php82-xml php82-xmlwriter nodejs npm mailcap \
 # Install npm modules
-    && npm install -g mocha jsverify jsdom@9 jsdom-global@2 mime-types @peculiar/webcrypto jsdom-url fake-indexeddb \
+    && npm install -g mocha jsverify jsdom@9 jsdom-global@2 mime-types \
+       @peculiar/webcrypto jsdom-url fake-indexeddb \
     && wget -qO- https://gobinaries.com/tj/node-prune | sh \
     && cd /usr/local \
     && node-prune lib/node_modules \
 # Install composer modules
-    && composer require phpunit/phpunit:^9 google/cloud-storage:1.32.0 \
+    && composer require phpunit/phpunit:^9 google/cloud-storage:1.41.0 \
 # cleanup to reduce the already large image size
     && apk del --no-cache composer npm \
     && rm -rf /bin/.cache \
