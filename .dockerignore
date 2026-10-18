@@ -3,6 +3,13 @@ README.md
 
 # Git
 .git/
+.github/
+.gitignore
+
+# Local build & test helpers
+Makefile
+log/
+PrivateBin/
 
 # OSX
 .DS_Store

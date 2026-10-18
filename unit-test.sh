@@ -9,17 +9,42 @@ ln -s /usr/local/lib/node_modules /tmp/repo/js/node_modules
 COMMAND="$1"
 [ -n "$COMMAND" ] && shift
 
-# run mocha…
-cd /tmp/repo/js
-# …(in foreground)
-[ "$COMMAND" = mocha ] && mocha -c "$@"
-# …(in background)
-[ -z "$COMMAND" ] && mocha -c > /tmp/mocha.out 2>&1 &
+case "$COMMAND" in
+    mocha)
+        cd /tmp/repo/js && exec mocha -c "$@"
+        ;;
+    phpunit)
+        cd /tmp/repo/tst && exec /usr/local/vendor/bin/phpunit --no-coverage --colors=always "$@"
+        ;;
+    "")
+        # run mocha in background…
+        cd /tmp/repo/js
+        mocha -c > /tmp/mocha.out 2>&1 &
+        MOCHA_PID=$!
 
-# run phpunit (in foreground)
-cd /tmp/repo/tst
-[ "$COMMAND" = phpunit -o -z "$COMMAND" ] && /usr/local/vendor/bin/phpunit --no-coverage --colors=always "$@"
+        # …and phpunit in foreground
+        cd /tmp/repo/tst
+        /usr/local/vendor/bin/phpunit --no-coverage --colors=always
+        PHPUNIT_STATUS=$?
 
-# present mocha results, when done
-[ -z "$COMMAND" ] && wait && cat /tmp/mocha.out
+        # present mocha results, when done
+        wait $MOCHA_PID
+        MOCHA_STATUS=$?
+        cat /tmp/mocha.out
 
+        # fail if either test suite failed
+        [ $PHPUNIT_STATUS -eq 0 ] && [ $MOCHA_STATUS -eq 0 ]
+        exit
+        ;;
+    */*)
+        # only tool names, no paths
+        ;;
+    *)
+        # any other tool installed from PrivateBin's js/package.json, i.e. eslint, jshint or nyc
+        [ -x "/usr/local/lib/node_modules/.bin/$COMMAND" ] && cd /tmp/repo/js && exec "$COMMAND" "$@"
+        ;;
+esac
+
+# only reached for unknown commands
+echo "unknown command '$COMMAND', use 'mocha', 'phpunit', one of the JS tools (i.e. eslint, jshint or nyc) or none to run both" 1>&2
+exit 1

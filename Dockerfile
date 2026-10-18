@@ -1,28 +1,42 @@
-FROM alpine:3.19
+FROM alpine:3.24
 
 LABEL maintainer="support@privatebin.org"
 
+# dependency manifests of the PrivateBin repository, passed in as a named build context:
+# --build-context privatebin=/path/to/PrivateBin
+COPY --from=privatebin composer.json /tmp/
+COPY --from=privatebin js/package.json js/package-lock.json /usr/local/lib/
+
+ENV PATH=/usr/local/lib/node_modules/.bin:$PATH
+
 RUN \
 # Install dependencies
-    apk add --no-cache composer php82 php82-ctype php82-dom php82-fileinfo \
-        php82-gd php82-json php82-mbstring php82-opcache php82-pdo_sqlite \
-        php82-tokenizer php82-xml php82-xmlwriter nodejs npm mailcap \
-# Install npm modules
-    && npm install -g mocha jsverify jsdom@9 jsdom-global@2 mime-types \
-       @peculiar/webcrypto jsdom-url fake-indexeddb \
-    && wget -qO- https://gobinaries.com/tj/node-prune | sh \
+    apk add --no-cache composer php85 php85-dom php85-fileinfo \
+        php85-gd php85-mbstring php85-pdo_sqlite php85-tokenizer php85-xml \
+        php85-xmlwriter nodejs npm \
+# Install npm modules, as locked in PrivateBin's js/package-lock.json
+    && cd /usr/local/lib \
+    && npm ci --no-audit --no-fund \
+# Prune documentation, tests, type definitions and source maps from npm modules
+    && find /usr/local/lib/node_modules -type d \( -name .github -o -name __tests__ \
+        -o -name docs -o -name example -o -name examples -o -name test -o -name tests \) \
+        -prune -exec rm -rf {} + \
+    && find /usr/local/lib/node_modules -type f \( -iname '*.markdown' -o -iname '*.md' \
+        -o -name '*.d.cts' -o -name '*.d.mts' -o -name '*.d.ts' -o -name '*.map' \
+        -o -name .editorconfig -o -name .npmignore -o -name .travis.yml \) -delete \
+# Install composer modules: PrivateBin's development requirements, plus the
+# latest compatible Google Cloud Storage library, as done in PrivateBin's CI
     && cd /usr/local \
-    && node-prune lib/node_modules \
-# Install composer modules
-    && composer require phpunit/phpunit:^9 google/cloud-storage:1.41.0 \
+    && php -r '$c = json_decode(file_get_contents("/tmp/composer.json"), true); \
+        file_put_contents("composer.json", json_encode(["require" => $c["require-dev"]]));' \
+    && COMPOSER_ALLOW_SUPERUSER=1 composer require --no-interaction --no-progress \
+        google/cloud-storage \
 # cleanup to reduce the already large image size
     && apk del --no-cache composer npm \
     && rm -rf /bin/.cache \
-        /etc/mailcap \
         /root/.??* \
         /tmp/* \
         /usr/lib/node_modules/npm \
-        /usr/local/bin/node-prune \
         /usr/local/composer.* \
         /var/log/*
 
